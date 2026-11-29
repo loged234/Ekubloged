@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover">
+<title>Nov – Jun Tracker</title>
+<style>
+  :root{
+    --teal:#164e63;
+    --teal-dark:#0f3a4b;
+    --line:#d5dbe3;
+    --rowhead:#f7f8fc;
+    --ink:#1f2733;
+    --box:#1f2933;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body{ margin:0; }
+  body{
+    min-height:100dvh;
+    padding:12px 8px 26px;
+    background:radial-gradient(circle at 20% 0%, #ffffff, #e8edf4 70%);
+    font-family:"Segoe UI", Calibri, Arial, sans-serif;
+    color:var(--ink);
+    display:flex; flex-direction:column; align-items:center; gap:12px;
+    -webkit-text-size-adjust:100%;
+  }
+  h1{ font-size:17px; font-weight:700; margin:0; text-align:center; color:#2c3e50; }
+  .due-note{ margin:0; color:#d40000; font-size:13px; font-weight:800; letter-spacing:.06em; text-align:center; text-transform:uppercase; }
+  .toolbar{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:center; width:100%; }
+  button{
+    font:inherit; font-size:13px; padding:10px 14px; border-radius:10px;
+    border:1px solid var(--line); background:#fff; color:var(--ink);
+    cursor:pointer; touch-action:manipulation;
+  }
+  button:active{ background:#eef2f7; }
+  button.danger:active{ background:#fdecec; border-color:#e5a1a1; color:#a30000; }
+  .zoom{ display:flex; align-items:center; gap:2px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:3px; }
+  .zoom button{ border:none; background:transparent; padding:7px 13px; font-size:17px; line-height:1; border-radius:8px; }
+  .zoom button.lvl{ font-size:12px; font-weight:600; color:#5b6673; min-width:52px; padding:8px 4px; }
+
+  .scroll{
+    max-width:100%;
+    max-height:75vh; max-height:min(75dvh, 800px);
+    overflow:auto; -webkit-overflow-scrolling:touch;
+    border-radius:12px; background:#fff;
+    box-shadow:0 6px 22px rgba(20,35,60,.10);
+    overscroll-behavior:contain;
+  }
+  table{
+    --z:1;
+    border-collapse:separate; border-spacing:0;
+    font-size:calc(13px * var(--z));
+    user-select:none; -webkit-user-select:none;
+  }
+  th, td{
+    padding:0; text-align:center;
+    border-right:1px solid var(--line);
+    border-bottom:1px solid var(--line);
+    vertical-align:middle;
+  }
+  thead th{
+    position:sticky; top:0; z-index:3;
+    background:var(--teal); color:#fff;
+    font-size:.95em; font-weight:700;
+    padding:.8em .3em; min-width:3.8em;
+    border-right-color:rgba(255,255,255,.18);
+  }
+  thead th.corner{
+    left:0; z-index:5; text-align:left;
+    padding:.8em .75em; min-width:7em;
+  }
+  tbody th{
+    position:sticky; left:0; z-index:2;
+    background:var(--rowhead); color:#2a3342;
+    text-align:left; padding:0 .75em; min-width:7em;
+    font-size:.95em; font-weight:500; white-space:nowrap;
+    box-shadow:5px 0 6px -5px rgba(0,0,0,.15);
+  }
+  td.cell{
+    width:3.8em; min-width:3.8em; height:3.4em;
+    background:#fff; cursor:pointer;
+  }
+  td.cell:active{ background:#f0f3f8; }
+
+  /* checkbox exactly like log.jpg: dark rounded box, white tick when checked */
+  .box{
+    display:inline-block;
+    width:1.75em; height:1.75em;
+    border:.14em solid var(--box);
+    border-radius:.3em;
+    background:#fff;
+    position:relative;
+    vertical-align:middle;
+  }
+  td.cell{ touch-action:manipulation; }
+  td.cell.red   .box{ background:#d40000; border-color:#a30000; }
+  td.cell.green .box{ background:#00b050; border-color:#00873d; }
+  td.cell.blue  .box{ background:#ffc107; border-color:#e0a800; }
+  td.cell.red .box::after, td.cell.green .box::after, td.cell.blue .box::after{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    color:#fff; font-weight:700; line-height:1; font-size:1.05em;
+  }
+  td.cell.red   .box::after{ content:"✕"; }
+  td.cell.green .box::after{ content:"✓"; }
+  td.cell.blue  .box::after{ content:"•"; font-size:1.5em; color:#5c4300; }
+  td.cell:focus-visible{ outline:2px solid var(--teal); outline-offset:-3px; }
+
+  /* long-press date stamp: small, never touches the cell colour */
+  td.cell{ -webkit-touch-callout:none; line-height:1; }
+  td.cell .box{ display:block; margin:0 auto; }
+  td.cell .dt{
+    display:block; font-size:.6em; line-height:1.1; margin-top:.25em;
+    color:#5b6673; font-weight:600; white-space:nowrap; pointer-events:none;
+  }
+  td.cell .dt:empty{ display:none; }
+
+  .dlg{ position:fixed; inset:0; z-index:50; background:rgba(15,25,40,.45); display:flex; align-items:center; justify-content:center; padding:16px; }
+  .dlg[hidden]{ display:none; }
+  .dlg-card{ background:#fff; border-radius:14px; padding:16px; width:100%; max-width:300px; box-shadow:0 12px 40px rgba(0,0,0,.25); display:flex; flex-direction:column; gap:12px; }
+  .dlg-title{ font-weight:700; font-size:15px; color:#2c3e50; text-align:center; }
+  .dlg-card input[type=date]{ font:inherit; font-size:16px; padding:10px; border:1px solid var(--line); border-radius:10px; width:100%; }
+  .dlg-btns{ display:flex; gap:8px; justify-content:space-between; }
+  .dlg-btns button{ flex:1; padding:10px 6px; }
+  .dlg-btns .primary{ background:var(--teal); color:#fff; border-color:var(--teal); }
+  .dlg-btns .danger{ color:#a30000; }
+
+  /* name cell highlighted when a row cell is triple-tapped */
+  tbody th.hl-blue{ background:#ffc107; color:#3d2e00; font-weight:700; }
+
+  tbody tr:last-child > *{ border-bottom:none; }
+  .status{ font-size:11.5px; color:#8b95a3; margin:0; min-height:16px; text-align:center; }
+
+  @media (max-width:430px){
+    body{ padding:8px 4px 20px; gap:8px; }
+    table{ font-size:calc(11.5px * var(--z)); }
+    h1{ font-size:15px; }
+    button{ padding:8px 10px; font-size:12px; }
+  }
+  @media (min-width:760px){ body{ padding-top:34px; gap:14px; } h1{ font-size:20px; } }
+</style>
+</head>
+<body>
+
+  <h1>Attendance Tracker — Nov to Jun</h1>
+
+  <div class="toolbar">
+    <div class="zoom">
+      <button id="zout" type="button" aria-label="Zoom out">−</button>
+      <button id="lvl" class="lvl" type="button" title="Reset zoom">100%</button>
+      <button id="zin" type="button" aria-label="Zoom in">+</button>
+    </div>
+    <button id="clear" class="danger" type="button">Clear all ticks</button>
+  </div>
+
+  <p class="due-note">*Due date end of each month*</p>
+
+  <div class="scroll"><table id="grid"></table></div>
+
+  <div id="dlg" class="dlg" hidden>
+    <div class="dlg-card" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+      <div class="dlg-title" id="dlgTitle"></div>
+      <input type="date" id="dlgDate">
+      <div class="dlg-btns">
+        <button type="button" id="dlgRemove" class="danger">Remove</button>
+        <button type="button" id="dlgCancel">Cancel</button>
+        <button type="button" id="dlgSave" class="primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <p class="status" id="status">Changes are saved automatically in this browser.</p>
+
+<script>
+(function () {
+  "use strict";
+  const MONTHS = ["Nov","Dec","Jan","Feb","Mar","Apr","May","Jun"];
+  const NAMES  = ["Dani","endalk","sol","YH","femi","geni","aski"];
+  const KEY = "novJunTracker_log_v2";
+  const ZMIN = 0.8, ZMAX = 2.6, ZSTEP = 0.2;
+
+  const table = document.getElementById("grid");
+  const statusEl = document.getElementById("status");
+  const lvlEl = document.getElementById("lvl");
+  const cells = [];
+  const heads = [];
+  const LONG_MS = 500;
+  let zoom = 1;
+
+  function todayISO(){
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  }
+  function fmt(iso){
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+    return m ? m[3] + "/" + m[2] : "";
+  }
+  function getDate(td){ return td.dataset.date || ""; }
+  function setDate(td, iso){
+    if (iso) td.dataset.date = iso; else delete td.dataset.date;
+    td.querySelector(".dt").textContent = fmt(iso);
+  }
+  function refreshHead(r){
+    const any = cells[r].some(function(td){ return td.classList.contains("blue"); });
+    heads[r].classList.toggle("hl-blue", any);
+  }
+
+  function applyZoom(z, persist){
+    zoom = Math.min(ZMAX, Math.max(ZMIN, Math.round(z*10)/10));
+    table.style.setProperty("--z", zoom);
+    lvlEl.textContent = Math.round(zoom*100) + "%";
+    if (persist) save();
+  }
+  document.getElementById("zin").onclick  = function(){ applyZoom(zoom+ZSTEP, true); };
+  document.getElementById("zout").onclick = function(){ applyZoom(zoom-ZSTEP, true); };
+  lvlEl.onclick = function(){ applyZoom(1, true); };
+
+  const STATES = ["red","green","blue"];
+  function getState(td){
+    for (let i = 0; i < STATES.length; i++) if (td.classList.contains(STATES[i])) return STATES[i];
+    return "";
+  }
+  function setState(td, s){
+    td.classList.remove("red","green","blue");
+    if (s) td.classList.add(s);
+    td.setAttribute("aria-checked", s ? "true" : "false");
+    if (s !== "green") setDate(td, "");   // dates belong to green ticks only
+    const r = +td.dataset.r;
+    if (heads[r]) refreshHead(r);
+  }
+  function buzz(){ if (navigator.vibrate) { try { navigator.vibrate(8); } catch(e){} } }
+  function toggle(td){            // keyboard: empty -> red -> clear
+    setState(td, getState(td) ? "" : "red"); buzz(); save();
+  }
+  const pending = [];   // taps still waiting out the multi-tap window
+  function flushPending(){
+    pending.slice().forEach(function(fn){ fn(false); });
+  }
+  function attachTaps(td){
+    let count = 0, timer = null;
+    function commit(doSave){
+      if (!count) return;
+      if (timer) { clearTimeout(timer); timer = null; }
+      const n = count; count = 0;
+      const i = pending.indexOf(commit); if (i !== -1) pending.splice(i, 1);
+      if (n === 1) setState(td, getState(td) ? "" : "red");
+      else if (n === 2) setState(td, "green");
+      else setState(td, "blue");
+      if (doSave !== false) { buzz(); save(); }
+    }
+    // click & hold: stamp / remove today's date only (colour untouched)
+    let holdTimer = null, held = false, sx = 0, sy = 0;
+    function cancelHold(){ if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } }
+    td.addEventListener("pointerdown", function(e){
+      held = false; sx = e.clientX; sy = e.clientY;
+      cancelHold();
+      holdTimer = setTimeout(function(){
+        holdTimer = null; held = true;
+        if (getState(td) === "green") { buzz(); openPicker(td); }
+      }, LONG_MS);
+    });
+    td.addEventListener("pointermove", function(e){
+      if (holdTimer && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) cancelHold();
+    });
+    ["pointerup","pointercancel","pointerleave"].forEach(function(ev){
+      td.addEventListener(ev, cancelHold);
+    });
+    td.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+
+    td.addEventListener("click", function(){
+      if (held) { held = false; return; }   // ignore the click that ends a long press
+      count++;
+      if (timer) clearTimeout(timer);
+      if (count >= 3) { commit(); return; }
+      if (pending.indexOf(commit) === -1) pending.push(commit);
+      timer = setTimeout(commit, 320);
+    });
+  }
+  function saveNow(){ flushPending(); save(); }
+
+  // date picker dialog (opens on click & hold of a green cell)
+  const dlg = document.getElementById("dlg");
+  const dlgTitle = document.getElementById("dlgTitle");
+  const dlgInput = document.getElementById("dlgDate");
+  let dlgCell = null;
+  function openPicker(td){
+    dlgCell = td;
+    dlgTitle.textContent = td.getAttribute("aria-label").replace(", ", " · ");
+    dlgInput.value = getDate(td) || todayISO();
+    dlg.hidden = false;
+  }
+  function closePicker(){ dlg.hidden = true; dlgCell = null; }
+  document.getElementById("dlgSave").onclick = function(){
+    if (dlgCell && dlgInput.value) { setDate(dlgCell, dlgInput.value); save(); }
+    closePicker();
+  };
+  document.getElementById("dlgRemove").onclick = function(){
+    if (dlgCell) { setDate(dlgCell, ""); save(); }
+    closePicker();
+  };
+  document.getElementById("dlgCancel").onclick = closePicker;
+  dlg.addEventListener("click", function(e){ if (e.target === dlg) closePicker(); });
+
+  function build(){
+    const thead = document.createElement("thead");
+    const hr = document.createElement("tr");
+    const corner = document.createElement("th");
+    corner.className = "corner"; corner.textContent = "Name";
+    hr.appendChild(corner);
+    MONTHS.forEach(function(m){
+      const th = document.createElement("th"); th.textContent = m; hr.appendChild(th);
+    });
+    thead.appendChild(hr); table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    NAMES.forEach(function(name, r){
+      const tr = document.createElement("tr");
+      const th = document.createElement("th"); th.textContent = name; tr.appendChild(th);
+      heads.push(th);
+      const row = [];
+      MONTHS.forEach(function(m){
+        const td = document.createElement("td");
+        td.className = "cell"; td.tabIndex = 0; td.dataset.r = r;
+        td.setAttribute("role","checkbox");
+        td.setAttribute("aria-checked","false");
+        td.setAttribute("aria-label", name + ", " + m);
+        td.innerHTML = '<span class="box"></span><span class="dt"></span>';
+        attachTaps(td);
+        td.addEventListener("keydown", function(e){
+          if (e.key === "Enter" || e.key === " "){ e.preventDefault(); toggle(td); }
+        });
+        tr.appendChild(td); row.push(td);
+      });
+      cells.push(row); tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+  }
+
+  function save(){
+    const data = {
+      cells: cells.map(function(row){ return row.map(getState); }),
+      dates: cells.map(function(row){ return row.map(getDate); }),
+      zoom: zoom
+    };
+    try {
+      localStorage.setItem(KEY, JSON.stringify(data));
+      statusEl.textContent = "Saved ✓  " + new Date().toLocaleTimeString();
+    } catch(e){
+      statusEl.textContent = "Could not save (browser storage blocked).";
+    }
+  }
+  function load(){
+    try {
+      const d = JSON.parse(localStorage.getItem(KEY));
+      if (!d || !Array.isArray(d.cells)) return;
+      d.cells.forEach(function(row, r){
+        (row || []).forEach(function(v, c){
+          if (cells[r] && cells[r][c] && STATES.indexOf(v) !== -1) setState(cells[r][c], v);
+        });
+      });
+      if (Array.isArray(d.dates)) d.dates.forEach(function(row, r){
+        (row || []).forEach(function(v, c){
+          if (!(cells[r] && cells[r][c] && typeof v === "string")) return;
+          if (getState(cells[r][c]) !== "green") return;
+          const old = /^(\d{2})\/(\d{2})$/.exec(v);   // older saves stored DD/MM
+          setDate(cells[r][c], old ? new Date().getFullYear() + "-" + old[2] + "-" + old[1] : v);
+        });
+      });
+      if (typeof d.zoom === "number") applyZoom(d.zoom, false);
+    } catch(e){}
+  }
+
+  // save on every kind of exit / hide / background
+  window.addEventListener("pagehide", saveNow);
+  window.addEventListener("beforeunload", saveNow);
+  window.addEventListener("unload", saveNow);
+  window.addEventListener("blur", saveNow);
+  document.addEventListener("freeze", saveNow);
+  document.addEventListener("visibilitychange", function(){ if (document.visibilityState === "hidden") saveNow(); });
+
+  document.getElementById("clear").onclick = function(){
+    if (!confirm("Clear all ticks?")) return;
+    cells.forEach(function(row){ row.forEach(function(td){ setState(td, ""); setDate(td, ""); }); });
+    save();
+  };
+
+  build(); load(); applyZoom(zoom, false);
+})();
+</script>
+</body>
+</html>
