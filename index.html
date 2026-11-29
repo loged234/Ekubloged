@@ -384,7 +384,20 @@
     save();
   };
 
-  build(); load(); applyZoom(zoom, false);
+  build(); 
+load(); 
+applyZoom(zoom, false);
+
+// --- ADD THIS TO PRE-COLOR CELLS ---
+// Row 0 is Dani, Row 1 is endalk, etc. Column 0 is Nov, Column 1 is Dec.
+if (!localStorage.getItem("hasPreColored")) {
+  setState(cells[0][0], "green"); // Dani, Nov = Green
+  setState(cells[1][1], "red");   // endalk, Dec = Red
+  setState(cells[2][2], "blue");  // sol, Jan = Yellow
+  
+  localStorage.setItem("hasPreColored", "true");
+}
+// -----------------------------------
 })();
 </script>
 </body>
