@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover">
-<title>Nov – Jun Tracker</title>
+<title>Ekub Tracker</title>
 <style>
   :root{
     --teal:#164e63;
@@ -82,7 +82,6 @@
   }
   td.cell:active{ background:#f0f3f8; }
 
-  /* checkbox exactly like log.jpg: dark rounded box, white tick when checked */
   .box{
     display:inline-block;
     width:1.75em; height:1.75em;
@@ -106,7 +105,6 @@
   td.cell.blue  .box::after{ content:"•"; font-size:1.5em; color:#5c4300; }
   td.cell:focus-visible{ outline:2px solid var(--teal); outline-offset:-3px; }
 
-  /* long-press date stamp: small, never touches the cell colour */
   td.cell{ -webkit-touch-callout:none; line-height:1; }
   td.cell .box{ display:block; margin:0 auto; }
   td.cell .dt{
@@ -125,7 +123,6 @@
   .dlg-btns .primary{ background:var(--teal); color:#fff; border-color:var(--teal); }
   .dlg-btns .danger{ color:#a30000; }
 
-  /* name cell highlighted when a row cell is triple-tapped */
   tbody th.hl-blue{ background:#ffc107; color:#3d2e00; font-weight:700; }
 
   tbody tr:last-child > *{ border-bottom:none; }
@@ -142,7 +139,7 @@
 </head>
 <body>
 
-  <h1>Attendance Tracker — Nov to Jun</h1>
+  <h1>Ekub Tracker — Nov to Jun</h1>
 
   <div class="toolbar">
     <div class="zoom">
@@ -169,14 +166,37 @@
     </div>
   </div>
 
-  <p class="status" id="status">Changes are saved automatically in this browser.</p>
+  <p class="status" id="status">Connecting to Firestore...</p>
 
-<script>
-(function () {
-  "use strict";
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+  import {
+    getFirestore,
+    doc,
+    setDoc,
+    onSnapshot,
+    serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+  // Paste your config from Firebase Console -> Project settings -> General -> Your apps
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT_ID.firebasestorage.app",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const ekubDocRef = doc(db, "ekubTrackers", "main-cycle");
+
   const MONTHS = ["Nov","Dec","Jan","Feb","Mar","Apr","May","Jun"];
   const NAMES  = ["Dani","endalk","sol","YH","femi","geni","aski"];
-  const KEY = "novJunTracker_log_v2";
+  const KEY = "ekubTracker_log_v2";
+  // Bump this to force every device and the cloud doc to reload the reference state below.
+  const SEED_VERSION = 2;
   const ZMIN = 0.8, ZMAX = 2.6, ZSTEP = 0.2;
 
   const table = document.getElementById("grid");
@@ -186,6 +206,28 @@
   const heads = [];
   const LONG_MS = 500;
   let zoom = 1;
+  let applyingRemote = false;
+
+  // Reference state (Nov to Jun), rows follow NAMES, columns follow MONTHS.
+  const REF_CELLS = [
+    ["green","blue", "","",    "","",    "","" ],   // Dani
+    ["green","red",  "blue","","","",   "","" ],   // endalk
+    ["",     "",     "blue","","","",   "","" ],   // sol
+    ["red",  "",     "",    "","","blue","","" ], // YH
+    ["green","",     "",    "","","",   "","blue"],// femi
+    ["green","",     "",    "","blue","","","" ], // geni
+    ["green","",     "",    "","","",   "green","" ] // aski
+  ];
+  // Dates shown under ticked (green) cells, stored as YYYY-MM-DD and shown as DD/MM.
+  const REF_DATES = [
+    ["2026-10-27","", "","","","","",""],
+    ["2026-11-30","", "","","","","",""],
+    ["","","","","","","",""],
+    ["","","","","","","",""],
+    ["2026-12-06","","","","","","",""],
+    ["2026-10-29","","","","","","",""],
+    ["2026-12-01","","","","","","",""]
+  ];
 
   function todayISO(){
     const d = new Date();
@@ -209,7 +251,7 @@
     zoom = Math.min(ZMAX, Math.max(ZMIN, Math.round(z*10)/10));
     table.style.setProperty("--z", zoom);
     lvlEl.textContent = Math.round(zoom*100) + "%";
-    if (persist) save();
+    if (persist) saveLocal();
   }
   document.getElementById("zin").onclick  = function(){ applyZoom(zoom+ZSTEP, true); };
   document.getElementById("zout").onclick = function(){ applyZoom(zoom-ZSTEP, true); };
@@ -224,15 +266,15 @@
     td.classList.remove("red","green","blue");
     if (s) td.classList.add(s);
     td.setAttribute("aria-checked", s ? "true" : "false");
-    if (s !== "green") setDate(td, "");   // dates belong to green ticks only
+    if (s !== "green") setDate(td, "");
     const r = +td.dataset.r;
     if (heads[r]) refreshHead(r);
   }
   function buzz(){ if (navigator.vibrate) { try { navigator.vibrate(8); } catch(e){} } }
-  function toggle(td){            // keyboard: empty -> red -> clear
+  function toggle(td){
     setState(td, getState(td) ? "" : "red"); buzz(); save();
   }
-  const pending = [];   // taps still waiting out the multi-tap window
+  const pending = [];
   function flushPending(){
     pending.slice().forEach(function(fn){ fn(false); });
   }
@@ -248,7 +290,6 @@
       else setState(td, "blue");
       if (doSave !== false) { buzz(); save(); }
     }
-    // click & hold: stamp / remove today's date only (colour untouched)
     let holdTimer = null, held = false, sx = 0, sy = 0;
     function cancelHold(){ if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } }
     td.addEventListener("pointerdown", function(e){
@@ -268,7 +309,7 @@
     td.addEventListener("contextmenu", function(e){ e.preventDefault(); });
 
     td.addEventListener("click", function(){
-      if (held) { held = false; return; }   // ignore the click that ends a long press
+      if (held) { held = false; return; }
       count++;
       if (timer) clearTimeout(timer);
       if (count >= 3) { commit(); return; }
@@ -278,7 +319,6 @@
   }
   function saveNow(){ flushPending(); save(); }
 
-  // date picker dialog (opens on click & hold of a green cell)
   const dlg = document.getElementById("dlg");
   const dlgTitle = document.getElementById("dlgTitle");
   const dlgInput = document.getElementById("dlgDate");
@@ -336,41 +376,79 @@
     table.appendChild(tbody);
   }
 
-  function save(){
-    const data = {
+  function snapshotPayload(){
+    return {
       cells: cells.map(function(row){ return row.map(getState); }),
       dates: cells.map(function(row){ return row.map(getDate); }),
       zoom: zoom
     };
-    try {
-      localStorage.setItem(KEY, JSON.stringify(data));
-      statusEl.textContent = "Saved ✓  " + new Date().toLocaleTimeString();
-    } catch(e){
-      statusEl.textContent = "Could not save (browser storage blocked).";
-    }
   }
-  function load(){
+
+  // Applies a saved state to the grid. Empty strings clear a cell.
+  function applyPayload(d, updateZoom){
+    if (!d || !Array.isArray(d.cells)) return;
+    applyingRemote = true;
     try {
-      const d = JSON.parse(localStorage.getItem(KEY));
-      if (!d || !Array.isArray(d.cells)) return;
       d.cells.forEach(function(row, r){
         (row || []).forEach(function(v, c){
-          if (cells[r] && cells[r][c] && STATES.indexOf(v) !== -1) setState(cells[r][c], v);
+          if (cells[r] && cells[r][c] && (v === "" || STATES.indexOf(v) !== -1)) setState(cells[r][c], v);
         });
       });
       if (Array.isArray(d.dates)) d.dates.forEach(function(row, r){
         (row || []).forEach(function(v, c){
           if (!(cells[r] && cells[r][c] && typeof v === "string")) return;
           if (getState(cells[r][c]) !== "green") return;
-          const old = /^(\d{2})\/(\d{2})$/.exec(v);   // older saves stored DD/MM
+          const old = /^(\d{2})\/(\d{2})$/.exec(v);
           setDate(cells[r][c], old ? new Date().getFullYear() + "-" + old[2] + "-" + old[1] : v);
         });
       });
-      if (typeof d.zoom === "number") applyZoom(d.zoom, false);
+      if (updateZoom && typeof d.zoom === "number") applyZoom(d.zoom, false);
+    } finally {
+      applyingRemote = false;
+    }
+  }
+
+  function applyReference(){
+    applyPayload({ cells: REF_CELLS, dates: REF_DATES }, false);
+  }
+
+  function saveLocal(){
+    const data = snapshotPayload();
+    try {
+      localStorage.setItem(KEY, JSON.stringify(data));
     } catch(e){}
   }
 
-  // save on every kind of exit / hide / background
+  async function saveCloud(){
+    if (applyingRemote) return;
+    const data = snapshotPayload();
+    // Firestore rejects nested arrays, so serialize the 2D rows as JSON strings
+    const docData = {
+      cellsJson: JSON.stringify(data.cells),
+      datesJson: JSON.stringify(data.dates),
+      seedVersion: SEED_VERSION,
+      updatedAt: serverTimestamp()
+    };
+    try {
+      await setDoc(ekubDocRef, docData, { merge: true });
+      statusEl.textContent = "Live synced ✓  " + new Date().toLocaleTimeString();
+    } catch(e){
+      statusEl.textContent = "Saved locally (Firestore sync failed).";
+    }
+  }
+
+  function save(){
+    saveLocal();
+    saveCloud();
+  }
+
+  function loadLocal(){
+    try {
+      const d = JSON.parse(localStorage.getItem(KEY));
+      if (d) applyPayload(d, true);
+    } catch(e){}
+  }
+
   window.addEventListener("pagehide", saveNow);
   window.addEventListener("beforeunload", saveNow);
   window.addEventListener("unload", saveNow);
@@ -384,21 +462,32 @@
     save();
   };
 
-  build(); 
-load(); 
-applyZoom(zoom, false);
+  build();
+  // Show the reference state first, then any changes saved since that version.
+  applyReference();
+  loadLocal();
+  applyZoom(zoom, false);
 
-// --- ADD THIS TO PRE-COLOR CELLS ---
-// Row 0 is Dani, Row 1 is endalk, etc. Column 0 is Nov, Column 1 is Dec.
-if (!localStorage.getItem("hasPreColored")) {
-  setState(cells[0][0], "green"); // Dani, Nov = Green
-  setState(cells[1][1], "red");   // endalk, Dec = Red
-  setState(cells[2][2], "blue");  // sol, Jan = Yellow
-  
-  localStorage.setItem("hasPreColored", "true");
-}
-// -----------------------------------
-})();
+  onSnapshot(ekubDocRef, function(snap){
+    if (snap.exists() && snap.data().seedVersion === SEED_VERSION) {
+      const raw = snap.data();
+      try {
+        applyPayload({
+          cells: JSON.parse(raw.cellsJson || "[]"),
+          dates: JSON.parse(raw.datesJson || "[]")
+        }, false);
+        saveLocal();
+        statusEl.textContent = "Live synced ✓  " + new Date().toLocaleTimeString();
+      } catch(e){
+        statusEl.textContent = "Could not parse cloud tracker data.";
+      }
+    } else {
+      // No cloud data yet, or it predates the reference state: replace it with what is shown now.
+      saveCloud();
+    }
+  }, function(err){
+    statusEl.textContent = "Firestore error: " + err.code;
+  });
 </script>
 </body>
 </html>
