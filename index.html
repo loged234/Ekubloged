@@ -196,7 +196,7 @@
   const NAMES  = ["Dani","endalk","sol","YH","femi","geni","aski"];
   const KEY = "ekubTracker_log_v2";
   // Bump this to force every device and the cloud doc to reload the reference state below.
-  const SEED_VERSION = 2;
+  const SEED_VERSION = 3;
   const ZMIN = 0.8, ZMAX = 2.6, ZSTEP = 0.2;
 
   const table = document.getElementById("grid");
@@ -211,12 +211,12 @@
   // Reference state (Nov to May), rows follow NAMES, columns follow MONTHS.
   const REF_CELLS = [
     ["green","blue", "","",    "","",    ""],   // Dani
-    ["green","red",  "blue","","","",   ""],   // endalk
-    ["blue", "",     "blue","","","",   ""],   // sol
-    ["red",  "",     "",    "","blue","blue",""], // YH
+    ["green","",     "blue","","","",   ""],   // endalk
+    ["blue", "",     "",    "","","",   ""],   // sol
+    ["red",  "",     "",    "","blue","",""], // YH
     ["green","",     "",    "","","",   "blue"],// femi
-    ["green","",     "",    "blue","blue","",""], // geni
-    ["green","",     "",    "","","blue","green"]  // aski
+    ["green","",     "",    "blue","","",""], // geni
+    ["green","",     "",    "","","blue",""]  // aski
   ];
   // Dates shown under ticked (green) cells, stored as YYYY-MM-DD and shown as DD/MM.
   const REF_DATES = [
